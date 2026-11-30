@@ -96,7 +96,7 @@ const SCENARIOS = [
       setVarStatus(st, 'V021', 'Approved');
       createClaim(st, NOV1, [], { id: 4 });
       _refused(c, 'Back to Pending once on a claim', () => setVarStatus(st, 'V021', 'Pending'), 'V021 is on claim 4 and stays Approved');
-      _refused(c, 'Delete once on a claim (guard, pending check of live app)', () => deleteVariation(st, 'V021'), 'V021 is on claim 4 and cannot be deleted');
+      _refused(c, 'Decided 2026-12-01: Delete blocked while a claim includes it', () => deleteVariation(st, 'V021'), 'V021 is on Claim 4 - remove it from the claim first');
       createVariation(st, ['D502'], { id: 'V022' }); setVarStatus(st, 'V022', 'Rejected');
       _refused(c, 'Rejected is final', () => setVarStatus(st, 'V022', 'Pending'), 'V022 is Rejected and its dockets were freed; start a new variation from dockets');
       _approved(st, ['D503'], 'V023');
@@ -185,20 +185,23 @@ const SCENARIOS = [
       _chk(c, 'Still locked', isLocked(st, 'D101'), true);
       return st;
     } },
-  { story: 'Claim', title: 'Reopen Claim keeps Dayworks lines frozen; Delete claim frees its dockets',
-    text: 'Decided 2026-11-20: reopening approved claim 4 leaves its Dayworks lines frozen at their approved values; they cannot be refreshed or removed, and a rate change moves nothing. Deleting a claim frees its dockets; docket statuses are unchanged.',
+  { story: 'Claim', title: 'Reopen Claim keeps Dayworks lines frozen; Delete claim on any status frees its dockets',
+    text: 'Reopening approved claim 4 leaves its Dayworks lines frozen at their approved values. Decided 2026-12-01: Delete claim works as today on any status (the live menu offers it on Approved claims too) and frees its dockets; docket statuses are unchanged. Deleting an approved claim also gives back the variation percent it claimed.',
     run(c) {
       const st = baseState(); st.today = '2026-11-16';
-      ['D601', 'D602', 'D603'].forEach((id, i) => addDocket(st, id, '2026-11-0' + (i + 3), 'Approved', [lab('jo', '07:00', '15:00')]));
+      ['D601', 'D602', 'D603', 'D604'].forEach((id, i) => addDocket(st, id, '2026-11-0' + (i + 3), 'Approved', [lab('jo', '07:00', '15:00')]));
       const cl = createClaim(st, NOV1, ['D601'], { id: 4 }); approveClaim(st, '4'); reopenClaim(st, '4');
       setRate(st, 'role:Labourer', 90);
       _chk(c, 'Reopened: Draft, line frozen at $624', [cl.status, cl.lines[0].frozen, claimLineValue(st, cl, cl.lines[0])], ['Draft', 624, 624]);
-      _chk(c, 'Refresh leaves it alone', [claimRefreshFromDockets(st, '4'), claimLineValue(st, cl, cl.lines[0])], [0, 624]);
       _refused(c, 'Frozen line cannot be removed', () => claimRemoveDocket(st, '4', 'D601'), 'D601 was approved on this claim and stays locked');
-      _allowed(c, 'A new docket can be added while reopened', () => claimAddDockets(st, '4', ['D602']));
-      createClaim(st, { from: '2026-11-16', to: '2026-11-30' }, ['D603'], { id: 5, vars: [] });
+      createClaim(st, { from: '2026-11-16', to: '2026-11-30' }, ['D602'], { id: 5, vars: [] });
       _allowed(c, 'Delete Draft claim 5', () => deleteDraftClaim(st, '5'));
-      _chk(c, 'D603 freed, status unchanged', [docketHome(st, 'D603'), getDocket(st, 'D603').status], [null, 'Approved']);
+      _chk(c, 'D602 freed, status unchanged', [docketHome(st, 'D602'), getDocket(st, 'D602').status], [null, 'Approved']);
+      _approved(st, ['D604'], 'V030');
+      createClaim(st, { from: '2026-12-01', to: '2026-12-15' }, ['D603'], { id: 6, vars: ['V030'] }); approveClaim(st, '6');
+      _chk(c, 'Claim 6 approved: D603 locked, V030 100% claimed', [isLocked(st, 'D603'), varClaimedPct(st, 'V030')], [true, 100]);
+      _allowed(c, 'Delete Approved claim 6', () => deleteDraftClaim(st, '6'));
+      _chk(c, 'D603 freed, V030 back to 0% claimed', [docketHome(st, 'D603'), getDocket(st, 'D603').status, varClaimedPct(st, 'V030')], [null, 'Approved', 0]);
       return st;
     } },
   { story: 'Claim', title: 'Approved variations are still claimed by percent on the Variation tab',
@@ -230,32 +233,38 @@ const SCENARIOS = [
       _chk(c, 'No rates: nothing to download', ratesExportRows(st).length, 0);
       return st;
     } },
-  { story: 'Set-up', title: 'Dayworks set-up: 4 steps with complete or missing; client approvers done inline',
-    text: 'VAR-23108 (lean): the seeded project has no default client representative, so set-up reads 3 of 4 complete with Client approvers missing. Saving an invalid email is refused; saving Joe Bloggs (joe@northerncouncils.nsw.gov.au) with a CC completes the step: 4 of 4.',
+  { story: 'Set-up', title: 'Set-up opens with steps missing; client approvers need a default client representative',
+    text: 'Decided 2026-12-01: the seeded project opens at 1 of 4 (only Rates complete). Client approvers is missing unless a default client representative is set; Default Approver off (approver picked at signing) is missing too. Saving joe@northerncouncils.nsw.gov.au completes it; invalid emails are refused.',
     run(c) {
       const st = seedState();
-      _chk(c, 'Seeded progress', setupProgress(st), { done: 3, total: 4 });
-      _chk(c, 'Missing step', setupSteps(st).filter(x => !x.complete).map(x => x.title), ['Client approvers']);
+      _chk(c, 'Seeded progress', setupProgress(st), { done: 1, total: 4 });
+      _chk(c, 'Missing steps', setupSteps(st).filter(x => !x.complete).map(x => x.title), ['Client approvers', 'Docket template', 'Claim and variation link']);
       _refused(c, 'Invalid email refused', () => saveApprovers(st, { clientRep: 'joe at council', clientName: 'Joe Bloggs' }), 'Enter a valid email for the client representative');
       _refused(c, 'Invalid CC refused', () => saveApprovers(st, { clientRep: 'joe@northerncouncils.nsw.gov.au', clientName: 'Joe Bloggs', cc: 'ok@x.com.au; nope' }), 'Not a valid email: nope');
-      saveApprovers(st, { clientRep: 'joe@northerncouncils.nsw.gov.au', clientName: 'Joe Bloggs', cc: 'sue@northerncouncils.nsw.gov.au', notify: ['Dana Whitfield (PM)', 'Kim Nguyen (Accounts)'] });
-      _chk(c, 'Complete: 4 of 4', [setupSteps(st)[0].complete, setupProgress(st)], [true, { done: 4, total: 4 }]);
-      _chk(c, 'Saved fields', [st.project.setup.approvers.clientName, st.project.setup.approvers.notify], ['Joe Bloggs', ['Dana Whitfield (PM)', 'Kim Nguyen (Accounts)']]);
+      saveApprovers(st, { clientRep: 'joe@northerncouncils.nsw.gov.au', clientName: 'Joe Bloggs', notify: ['Dana Whitfield (PM)'] });
+      _chk(c, 'Client approvers complete', setupSteps(st)[0].complete, true);
+      saveApprovers(st, { defaultApprover: false });
+      _chk(c, 'Default Approver off: missing again', [setupSteps(st)[0].complete, setupSteps(st)[0].detail], [false, 'Default Approver is off: the approver is picked at signing, so no default client representative is set']);
       return st;
     } },
-  { story: 'Set-up', title: 'Docket template, rates and contract checks',
-    text: 'Turning every template section off makes the Docket template step missing. The Rates step lists the unmapped resources found on the project dockets (Ben Okafor, Plumber) and is missing when the project has no rates. The link step is missing when the project has no contract.',
+  { story: 'Set-up', title: 'Template missing until reviewed; rates warn on unmapped; link needs contract, retention and claim period',
+    text: 'Decided 2026-12-01: the Docket template step is missing until someone opens and saves it on the set-up page. Rates is complete when rates exist, with unmapped docket resources (Ben Okafor, Plumber) shown as a warning. Claim and variation link needs a contract, retention and a claim period. Setting all of it takes the seeded project to 4 of 4.',
     run(c) {
       const st = seedState();
-      saveTemplate(st, { travelHour: true, allowances: ['Meal'] });
-      _chk(c, 'Template saved', [st.project.setup.template.travelHour, st.project.setup.template.allowances], [true, ['Meal']]);
-      saveTemplate(st, { sections: { 'Labour': false, 'Plant and Equipment': false, 'Materials': false, 'Miscellaneous': false } });
-      _chk(c, 'All sections off: missing', setupSteps(st)[1].complete, false);
-      _chk(c, 'Rates step: count and unmapped', [setupSteps(st)[2].complete, st.project.rates.length, setupUnmapped(st)], [true, 11, ['Ben Okafor (Plumber)']]);
-      st.project.rates = [];
-      _chk(c, 'No rates: missing', setupSteps(st)[2].complete, false);
-      st.project.contractSum = 0;
-      _chk(c, 'No contract: link missing', setupSteps(st)[3].complete, false);
+      _chk(c, 'Template not reviewed: missing', setupSteps(st)[1].complete, false);
+      saveTemplate(st, { travelHour: true });
+      _chk(c, 'Reviewed and saved: complete', [setupSteps(st)[1].complete, st.project.setup.template.travelHour], [true, true]);
+      _chk(c, 'Rates complete with an unmapped warning', [setupSteps(st)[2].complete, setupUnmapped(st)], [true, ['Ben Okafor (Plumber)']]);
+      _chk(c, 'Link: contract and retention set, no claim period', [setupSteps(st)[3].checks, setupSteps(st)[3].complete], [{ contract: true, retention: true, period: false }, false]);
+      _refused(c, 'Bad retention refused', () => saveClaimSetup(st, { retention: 120 }), 'Enter a retention % between 0 and 100');
+      saveClaimSetup(st, { claimPeriod: 'Twice monthly (1st-15th, 16th-end)' });
+      _chk(c, 'Link complete', setupSteps(st)[3].complete, true);
+      saveApprovers(st, { clientRep: 'joe@northerncouncils.nsw.gov.au', clientName: 'Joe Bloggs' });
+      _chk(c, 'All four: 4 of 4', setupProgress(st), { done: 4, total: 4 });
+      saveClaimSetup(st, { retention: 0 });
+      _chk(c, 'No retention: link missing', setupSteps(st)[3].checks.retention, false);
+      st.project.contractSum = 0; st.project.rates = [];
+      _chk(c, 'No contract and no rates: missing', [setupSteps(st)[3].checks.contract, setupSteps(st)[2].complete], [false, false]);
       return st;
     } },
 ];

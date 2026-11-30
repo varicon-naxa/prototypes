@@ -330,9 +330,9 @@ function saveVariation(st, varId, fields = {}) {
 }
 function deleteVariation(st, varId) {
   const v = getVar(st, varId);
-  // Decided 2026-11-18: Delete Variation works as today on any status and frees its dockets. A variation already
-  // carried on a claim cannot be deleted without breaking that claim, so that one case is refused.
-  const cl = varOnClaim(st, varId); if (cl) throw new Error(v.id + ' is on claim ' + cl.id + ' and cannot be deleted');
+  // Decided 2026-11-18: Delete Variation works as today on any status and frees its dockets.
+  // Decided 2026-12-01: it is blocked while any claim includes the variation.
+  const cl = varOnClaim(st, varId); if (cl) throw new Error(v.id + ' is on Claim ' + cl.id + ' - remove it from the claim first');
   st.variations = st.variations.filter(x => x !== v);
   log(st, v.id + ' deleted; ' + (v.lines.map(l => l.docket).join(', ') || 'no dockets') + ' freed');
 }
@@ -528,8 +528,8 @@ function claimRemoveDocket(st, claimId, id) {
 }
 function deleteDraftClaim(st, claimId) {
   const c = getClaim(st, claimId);
-  if (c.status !== 'Draft') throw new Error('Only a draft claim can be deleted');
-  if (c.lines.some(l => l.frozen !== null)) throw new Error('Claim ' + c.id + ' holds dockets locked by an earlier approval');
+  if (c.status === 'Deleted') throw new Error('Claim ' + c.id + ' is already deleted');
+  // Decided 2026-12-01: Delete claim works as today on any status (the live menu offers it on Approved claims too).
   c.status = 'Deleted';
   log(st, 'Claim ' + c.id + ' deleted; ' + (c.lines.map(l => l.docket).join(', ') || 'no dockets') + ' released' + (c.vars.length ? '; ' + c.vars.map(x => x.variation).join(', ') + ' offered again' : ''));
 }

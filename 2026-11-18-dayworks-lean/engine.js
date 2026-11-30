@@ -62,11 +62,13 @@ function baseState() {
       // Internal COST rates (what the work costs us, as in Daily Cost Tracking), not the client charge.
       cost: { labour: { 'Leading Hand': 55, 'Operator': 60, 'Labourer': 45, 'Plumber': 50 }, plant: { 'Excavator 20t': 95 }, attach: { 'Breaker 1t': 20 }, float: 300, material: { 'Road base': 30 }, sub: { 'Traffic control': 110 } },
       rates: baseRates(),
-      // Existing Daywork Record Settings (Approval Settings and Daywork Template), as live Varicon. Seeded with no
-      // default client representative so the set-up page shows one step missing.
+      // Existing Daywork Record Settings (Approval Settings and Daywork Template), as live Varicon. Seeded so the set-up
+      // page opens with steps 1, 2 and 4 missing: no default client representative, template not yet reviewed, no claim period.
       setup: {
         approvers: { defaultApprover: true, clientRep: '', clientName: '', cc: '', notify: ['Dana Whitfield (PM)'] },
-        template: { travelHour: false, allowances: ['Travel'], attachmentDuration: true, sections: { 'Labour': true, 'Plant and Equipment': true, 'Materials': true, 'Miscellaneous': true } },
+        template: { reviewed: false, travelHour: false, allowances: ['Travel'], attachmentDuration: true, sections: { 'Labour': true, 'Plant and Equipment': true, 'Materials': true, 'Miscellaneous': true } },
+        // Claim settings used by step 4: retention is the project's retention %; no claim period is set in the seed.
+        claimPeriod: '',
       },
       retention: 5, gst: 10,
       boq: [
@@ -331,9 +333,9 @@ function saveVariation(st, varId, fields = {}) {
 }
 function deleteVariation(st, varId) {
   const v = getVar(st, varId);
-  // Decided 2026-11-18: Delete Variation works as today on any status and frees its dockets. A variation already
-  // carried on a claim cannot be deleted without breaking that claim, so that one case is refused.
-  const cl = varOnClaim(st, varId); if (cl) throw new Error(v.id + ' is on claim ' + cl.id + ' and cannot be deleted');
+  // Decided 2026-11-18: Delete Variation works as today on any status and frees its dockets.
+  // Decided 2026-12-01: it is blocked while any claim includes the variation.
+  const cl = varOnClaim(st, varId); if (cl) throw new Error(v.id + ' is on Claim ' + cl.id + ' - remove it from the claim first');
   st.variations = st.variations.filter(x => x !== v);
   log(st, v.id + ' deleted; ' + (v.lines.map(l => l.docket).join(', ') || 'no dockets') + ' freed');
 }
@@ -529,7 +531,8 @@ function claimRemoveDocket(st, claimId, id) {
 // Decided 2026-11-20: deleting a claim frees its dockets; docket statuses are unchanged.
 function deleteDraftClaim(st, claimId) {
   const c = getClaim(st, claimId);
-  if (c.status !== 'Draft') throw new Error('Only a draft claim can be deleted');
+  if (c.status === 'Deleted') throw new Error('Claim ' + c.id + ' is already deleted');
+  // Decided 2026-12-01: Delete claim works as today on any status (the live menu offers it on Approved claims too).
   c.status = 'Deleted';
   log(st, 'Claim ' + c.id + ' deleted; ' + (c.lines.map(l => l.docket).join(', ') || 'no dockets') + ' released' + (c.vars.length ? '; ' + c.vars.map(x => x.variation).join(', ') + ' offered again' : ''));
 }
@@ -849,16 +852,23 @@ function setupUnmapped(st) {
   st.dockets.filter(d => d.status !== 'Not claimable').forEach(d => priceDocket(st, d).problems.filter(p => p.startsWith('Unmapped: ')).forEach(p => out.add(p.slice(10))));
   return [...out];
 }
+// Completion rules decided 2026-12-01.
+const CLAIM_PERIODS = ['Monthly', 'Twice monthly (1st-15th, 16th-end)', 'Fortnightly', 'Weekly'];
 function setupSteps(st) {
   const a = st.project.setup.approvers, t = st.project.setup.template;
-  const approversOk = a.defaultApprover && EMAIL_RE.test(a.clientRep) && !!a.clientName.trim();
-  const sectionsOn = Object.values(t.sections).filter(Boolean).length;
+  // 1. Missing unless a default client representative is set (Default Approver off = approver at signing = missing).
+  const approversOk = a.defaultApprover && EMAIL_RE.test(a.clientRep);
+  // 3. Complete when rates exist; unmapped docket resources are a warning only.
   const rates = st.project.rates.length;
+  // 4. Contract, retention and a claim period.
+  const link = { contract: st.project.contractSum > 0, retention: st.project.retention > 0, period: !!st.project.setup.claimPeriod };
+  const linkOk = link.contract && link.retention && link.period;
   return [
-    { key: 'approvers', title: 'Client approvers', complete: approversOk, detail: approversOk ? 'Dockets go to ' + a.clientName + ' (' + a.clientRep + ')' + (a.cc ? ', cc ' + a.cc : '') : 'No default client representative: who signs the dockets is not set' },
-    { key: 'template', title: 'Docket template', complete: sectionsOn > 0, detail: sectionsOn ? sectionsOn + ' of 4 sections on' + (t.travelHour ? ', travel hour' : '') + (t.allowances.length ? ', allowances: ' + t.allowances.join(', ') : '') : 'Every section is off: a docket would have nothing to record' },
+    { key: 'approvers', title: 'Client approvers', complete: approversOk, detail: approversOk ? 'Dockets go to ' + (a.clientName || a.clientRep) + ' (' + a.clientRep + ')' + (a.cc ? ', cc ' + a.cc : '') : !a.defaultApprover ? 'Default Approver is off: the approver is picked at signing, so no default client representative is set' : 'No default client representative is set' },
+    // 2. Missing until someone opens and saves it on the set-up page.
+    { key: 'template', title: 'Docket template', complete: !!t.reviewed, detail: t.reviewed ? 'Reviewed and saved on ' + fmtDate(t.reviewedOn) + (t.reviewedBy ? ' by ' + t.reviewedBy : '') : 'Not yet reviewed: open it here and save' },
     { key: 'rates', title: 'Rates', complete: rates > 0, detail: rates ? plural(rates, 'charge rate') + (setupUnmapped(st).length ? '; ' + plural(setupUnmapped(st).length, 'unmapped resource') + ' on dockets' : '') : 'No charge rates: dockets cannot be priced' },
-    { key: 'link', title: 'Claim and variation link', complete: st.project.contractSum > 0, detail: st.project.contractSum > 0 ? 'Project has a contract (' + money(st.project.contractSum) + ')' : 'Project has no contract: dockets cannot reach variations or claims' },
+    { key: 'link', title: 'Claim and variation link', complete: linkOk, checks: link, detail: linkOk ? 'Contract, retention and claim period set' : 'Missing: ' + [!link.contract && 'contract', !link.retention && 'retention', !link.period && 'claim period'].filter(Boolean).join(', ') },
   ];
 }
 function setupProgress(st) { const s = setupSteps(st); return { done: s.filter(x => x.complete).length, total: s.length }; }
@@ -874,6 +884,14 @@ function saveApprovers(st, v) {
 }
 function saveTemplate(st, v) {
   const t = st.project.setup.template;
-  Object.assign(t, { travelHour: v.travelHour ?? t.travelHour, attachmentDuration: v.attachmentDuration ?? t.attachmentDuration, allowances: v.allowances ?? t.allowances, sections: Object.assign({}, t.sections, v.sections || {}) });
-  log(st, 'Docket template saved');
+  Object.assign(t, { reviewed: true, reviewedOn: st.today, reviewedBy: st.user, travelHour: v.travelHour ?? t.travelHour, attachmentDuration: v.attachmentDuration ?? t.attachmentDuration, allowances: v.allowances ?? t.allowances, sections: Object.assign({}, t.sections, v.sections || {}) });
+  log(st, 'Docket template reviewed and saved');
+}
+function saveClaimSetup(st, v) {
+  const ret = v.retention === undefined ? st.project.retention : Number(v.retention);
+  if (!(ret >= 0 && ret <= 100)) throw new Error('Enter a retention % between 0 and 100');
+  const period = v.claimPeriod === undefined ? st.project.setup.claimPeriod : v.claimPeriod;
+  if (period && !CLAIM_PERIODS.includes(period)) throw new Error('Pick a claim period');
+  st.project.retention = ret; st.project.setup.claimPeriod = period;
+  log(st, 'Claim settings saved: retention ' + ret + '%, claim period ' + (period || 'not set'));
 }

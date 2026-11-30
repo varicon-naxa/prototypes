@@ -5,7 +5,7 @@ Built 2026-11-18 as a smaller first release to compare against the full prototyp
 Live: https://varicon-naxa.github.io/prototypes/2026-11-18-dayworks-billing-middle/
 Compare: [full](https://varicon-naxa.github.io/prototypes/2026-11-12-dayworks-billing/) · [lean](https://varicon-naxa.github.io/prototypes/2026-11-18-dayworks-billing-lean/)
 
-Files: `config.js` (`RELEASE = 'middle'`), `engine.js`, `app.js`, `scenarios.js` (13/13 passing), `index.html`. The engine, screens and scenarios are the same files as the lean release; `config.js` switches between them.
+Files: `config.js` (`RELEASE = 'middle'`), `engine.js`, `app.js`, `scenarios.js` (14/14 passing), `index.html`. The engine, screens and scenarios are the same files as the lean release; `config.js` switches between them.
 
 ## What's in
 
@@ -47,7 +47,8 @@ Shared with lean:
 - Status dropdown on a docket variation: Approved or Partial Approved can be set back to Pending (lines unfreeze), refused once it is on a claim. Non-Claimable and Rejected are final; any status change is refused and its dockets are started on a new variation.
 - Delete Variation works as today on any status and frees its dockets.
 
-Prototype safeguard (not a product decision): deleting a variation that a claim already carries is refused, so the claim is not left pointing at nothing.
+- Decided 2026-12-01: Delete Variation is blocked while any claim includes the variation. The message reads "V0xx is on Claim n - remove it from the claim first".
+- Decided 2026-12-01: Delete claim works as today on any status (the live menu offers it on Approved claims too). It gives back any variation percent the claim held.
 
 Everything not listed keeps the full prototype's decided rules (VAR-23036, VAR-23037 and Alec's answers of 2026-11-16 and 2026-11-17).
 

@@ -150,17 +150,23 @@ function setupPage() {
     <label class="small row" style="margin-bottom:6px"><input type="checkbox" ${SU.template.travelHour ? 'checked' : ''} onchange="SU.template.travelHour=this.checked"> Labour: include travel hour</label>
     <label class="small row" style="margin-bottom:6px"><input type="checkbox" ${SU.template.attachmentDuration ? 'checked' : ''} onchange="SU.template.attachmentDuration=this.checked"> Plant and Equipment: allow the user to enter the attachment duration</label>
     <div class="field"><label>Daywork allowances (shown on the docket; not charged in this release)</label><div class="row">${SETUP_ALLOWANCES.map(x => `<label class="small row" style="gap:4px"><input type="checkbox" ${SU.template.allowances.includes(x) ? 'checked' : ''} onchange="this.checked?SU.template.allowances.push('${x}'):SU.template.allowances=SU.template.allowances.filter(y=>y!=='${x}')"> ${x}</label>`).join('')}</div></div>
-    <div class="actions" style="justify-content:flex-start"><button class="btn or" onclick="if(act(()=>saveTemplate(S,SU.template),'Docket template saved')!==null){SU=null;render();}">Save docket template</button></div></div></div>`;
+    <div class="actions" style="justify-content:flex-start"><button class="btn or" onclick="if(act(()=>saveTemplate(S,SU.template),'Docket template saved')!==null){SU=null;render();}">Review and save docket template</button></div></div></div>`;
   // 3. Rates (read-only)
   const um = setupUnmapped(S);
   h += `<div class="card pad" style="margin-bottom:10px">${head(3, steps[2])}<div style="margin-left:34px">
-    <div class="kv" style="grid-template-columns:repeat(3,minmax(120px,1fr))"><div><b>Has rates</b>${S.project.rates.length ? 'Yes' : 'No'}</div><div><b>Rate count</b>${S.project.rates.length}</div><div><b>Unmapped on dockets</b>${um.length}</div></div>
+    <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(100px,1fr))"><div><b>Has rates</b>${S.project.rates.length ? 'Yes' : 'No'}</div><div><b>Rate count</b>${S.project.rates.length}</div><div><b>Unmapped on dockets</b>${um.length}</div></div>
     ${um.length ? `<div class="ban warn"><i class="fas fa-triangle-exclamation"></i><div>These resources are on the project's dockets but have no charge rate, so those dockets show Unmapped and cannot be billed: <b>${um.map(esc).join(', ')}</b>.</div></div>` : ''}
     <div class="ban info"><i class="fas fa-headset"></i><div>Rates are read-only here. To add or change a rate, contact Varicon support.</div></div>
     <div class="row"><button class="btn" onclick="DW.page='rates';SU=null;render()"><i class="fas fa-file-lines"></i> Open Charge Resource</button>${S.project.rates.length ? `<button class="btn or" onclick="downloadRates()"><i class="fas fa-file-excel"></i> Download rates</button>` : ''}</div></div></div>`;
-  // 4. Claim and variation link (read-only check)
+  // 4. Claim and variation link: contract, retention and claim period (decided 2026-12-01)
+  const ck = steps[3].checks; const tick = (ok, label) => `<div class="row small" style="margin-bottom:4px"><i class="fas ${ok ? 'fa-circle-check' : 'fa-circle-xmark'}" style="color:${ok ? '#16a34a' : '#b91c1c'}"></i> ${label}</div>`;
+  if (!SU.claim) SU.claim = { retention: S.project.retention, claimPeriod: S.project.setup.claimPeriod };
   h += `<div class="card pad" style="margin-bottom:10px">${head(4, steps[3])}<div style="margin-left:34px">
-    <div class="row small"><i class="fas ${S.project.contractSum > 0 ? 'fa-circle-check' : 'fa-circle-xmark'}" style="color:${S.project.contractSum > 0 ? '#16a34a' : '#b91c1c'}"></i> Project has a contract${S.project.contractSum > 0 ? ': ' + money(S.project.contractSum) + ', so dockets can go onto variations (Variation Register) and claims (Claim tab)' : ''}</div></div></div>`;
+    ${tick(ck.contract, 'Project has a contract' + (ck.contract ? ': ' + money(S.project.contractSum) : ''))}${tick(ck.retention, 'Retention set' + (ck.retention ? ': ' + S.project.retention + '%' : ''))}${tick(ck.period, 'Claim period set' + (ck.period ? ': ' + esc(S.project.setup.claimPeriod) : ''))}
+    <div class="frow" style="margin-top:8px"><div class="field" style="max-width:140px"><label>Retention %</label><input type="number" min="0" max="100" step="0.5" value="${SU.claim.retention}" oninput="SU.claim.retention=this.value"></div>
+    <div class="field"><label>Claim period</label><select onchange="SU.claim.claimPeriod=this.value"><option value="">Not set</option>${CLAIM_PERIODS.map(x => `<option ${SU.claim.claimPeriod === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+    <button class="btn or" onclick="if(act(()=>saveClaimSetup(S,SU.claim),'Claim settings saved')!==null){SU=null;render();}">Save claim settings</button></div>
+    <div class="muted" style="margin-top:6px">With all three set, dockets can go onto variations (Variation Register) and claims (Claim tab). The contract sum comes from the project's contract.</div></div></div>`;
   return h;
 }
 function bulkTo(mode) {
@@ -433,7 +439,7 @@ function claimPage(c) {
   const iss = open ? recordIssues(S, c) : [];
   const items = [{ label: 'Download PDF', icon: 'fa-file-pdf' }, { label: 'Download Excel file', icon: 'fa-file-excel' }, { label: 'View attachment', icon: 'fa-paperclip' }];
   if (c.status === 'Approved') items.push({ label: 'Reopen Claim', icon: 'fa-rotate-left', on: `act(()=>reopenClaim(S,'${c.id}'),'Claim ${c.id} reopened; its dockets stay locked and Invoiced')` });
-  items.push(c.status === 'Draft' ? { label: 'Delete claim', icon: 'fa-trash', cls: 'red', on: `if(confirm('Delete claim ${c.id}? Its dockets and variations are released.')){if(act(()=>deleteDraftClaim(S,'${c.id}'),'Claim ${c.id} deleted')!==null){CL.open=null;render();}}` } : { label: 'Delete claim', icon: 'fa-trash', cls: 'off', on: `toast('Only a draft claim can be deleted',true)` });
+  items.push({ label: 'Delete claim', icon: 'fa-trash', cls: 'red', on: `if(confirm('Delete claim ${c.id}? Its dockets and variations are released.')){if(act(()=>deleteDraftClaim(S,'${c.id}'),'Claim ${c.id} deleted')!==null){CL.open=null;render();}}` });
   let h = `<div class="spread"><div class="row"><a onclick="CL.open=null;render()"><i class="fas fa-arrow-left"></i></a> <b style="font-size:14px">Claim # ${c.id}</b> ${claimPill(c.status)}${c.reopenedOn ? ' <span class="tag t-chg">reopened ' + fmtDate(c.reopenedOn) + '</span>' : ''}${c.changedSinceSubmitted ? ' <span class="tag t-chg">changed since submitted</span>' : ''}</div>
     <div class="row">${c.status === 'Draft' ? `<button class="btn" onclick="act(()=>submitClaim(S,'${c.id}'),'Claim ${c.id} submitted')">Submit</button>` : ''}${open ? `<button class="btn or" onclick="doApproveClaim('${c.id}')">Approve claim</button>` : ''}${menuBtn('claim' + c.id, items)}</div></div>
     <div class="fields"><div class="fld" style="min-width:160px"><label>Invoice Ref</label><div class="val">${esc(c.invoiceRef || 'Invoice Ref')}</div></div><div class="fld" style="min-width:240px"><label>Claim Period</label><div class="val"><i class="fas fa-calendar"></i> ${dayName(c.period.from)} ${fmtDate(c.period.from)} - ${dayName(c.period.to)} ${fmtDate(c.period.to)}</div></div></div>

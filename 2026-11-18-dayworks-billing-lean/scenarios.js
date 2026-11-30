@@ -174,7 +174,7 @@ const SCENARIOS = [
     } },
 
   { story: 'Release', title: 'Delete Variation works on any status and frees its dockets',
-    text: 'Decided 2026-11-18: Delete Variation (kebab) works as today on any status. Deleting Approved V024 and Partial Approved V025 removes them from the register and frees their dockets; deleting a Rejected one just removes it. A variation already carried on a claim is refused, so the claim is not broken.',
+    text: 'Decided 2026-11-18: Delete Variation (kebab) works as today on any status. Deleting Approved V024 and Partial Approved V025 removes them from the register and frees their dockets; deleting a Rejected one just removes it. Decided 2026-12-01: blocked while any claim includes the variation.',
     run(c) {
       const st = baseState(); st.today = '2026-11-16';
       ['D701', 'D702', 'D703', 'D704'].forEach((id, i) => addDocket(st, id, '2026-11-0' + (i + 3), 'Approved', [lab('jo', '07:00', '15:00')]));
@@ -187,7 +187,7 @@ const SCENARIOS = [
       _chk(c, 'All three gone, dockets freed', [st.variations.length, ['D701', 'D702', 'D703'].map(id => _ids(st).includes(id))], [0, [true, true, true]]);
       _approved(st, ['D704'], 'V027');
       createClaim(st, NOV1, [], { id: 4 });
-      _refused(c, 'On a claim: refused', () => deleteVariation(st, 'V027'), 'V027 is on claim 4 and cannot be deleted');
+      _refused(c, 'Decided 2026-12-01: blocked while a claim includes it', () => deleteVariation(st, 'V027'), 'V027 is on Claim 4 - remove it from the claim first');
       return st;
     } },
   { story: 'Status', title: 'Back to Pending unfreezes; Non-Claimable and Rejected are final',
@@ -262,6 +262,21 @@ const SCENARIOS = [
       setApproved(st, 'V016', 'D209', 1, 800);
       publishVersion(st, 'labour', 'Leading Hand', 75, '2026-11-01');
       _chk(c, 'Submitted follows, Approved kept', [varLineValue(st, v, v.lines[0]), lineApRate(st, v, v.lines[0])], [900, 800]);
+      return st;
+    } },
+  { story: 'Claim', title: 'Delete claim works on any status, as today',
+    text: 'Decided 2026-12-01: the live menu offers Delete claim on Approved claims too, so it works on any status. Deleting approved claim 4, which claimed V012 at 100%, gives the percent back; V012 can then be deleted.',
+    run(c) {
+      const st = baseState(); st.today = '2026-11-16';
+      addDocket(st, 'D201', '2026-11-02', 'Approved', [lab('tom', '07:00', '15:00')]);
+      _approved(st, ['D201'], 'V012');
+      createClaim(st, NOV1, [], { id: 4 }); approveClaim(st, '4');
+      _chk(c, 'V012 100% claimed', varClaimedPct(st, 'V012'), 100);
+      _refused(c, 'V012 cannot be deleted yet', () => deleteVariation(st, 'V012'), 'V012 is on Claim 4 - remove it from the claim first');
+      _allowed(c, 'Delete Approved claim 4', () => deleteDraftClaim(st, '4'));
+      _chk(c, 'Claim gone from the list, V012 back to 0%', [getClaim(st, '4').status, varClaimedPct(st, 'V012')], ['Deleted', 0]);
+      _allowed(c, 'Now V012 can be deleted', () => deleteVariation(st, 'V012'));
+      _chk(c, 'D201 freed', docketHome(st, 'D201'), null);
       return st;
     } },
 ].filter(s => !s.only || s.only === RELEASE);
