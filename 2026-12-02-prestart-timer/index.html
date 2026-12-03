@@ -1027,7 +1027,7 @@ body {
         <li>One migration adds 4 fields to <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">FormSetting</code>: <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_timer_enabled</code>, <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_timer_minutes</code> (choices: 30/45/60/90/120), <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_notify_supervisor</code>, <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_notify_role</code></li>
         <li><strong>No <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">TimeSheetSettings</code> changes needed.</strong> Each form manages its own timer independently.</li>
         <li>Clock-in endpoint: for each timer-enabled form → skips the gate → returns per-form <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_due_at</code> in the response</li>
-        <li>Celery ETA task per form: fires 5 min before that form's deadline → push notification to worker</li>
+        <li>Celery ETA task per form: fires 5 min before that form's window closes → push notification to worker</li>
         <li>On form submit: if late → <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">FormSubmission.prestart_overdue=True</code> + in-app push to configured role</li>
       </ul>
     </div>
@@ -1664,7 +1664,7 @@ body {
   <!-- Annotation -->
   <div style="max-width:640px;margin:0 auto 40px;padding:0 24px;text-align:center;">
     <div style="display:inline-block;background:#f8f9fb;border:1px solid #e2e5ec;border-radius:8px;padding:10px 18px;font-size:12px;color:#6b7280;line-height:1.6;">
-      Tapping <strong>"View All"</strong> shows each form with its individual deadline and status.
+      Tapping <strong>"View All"</strong> shows each form with its individual due time and status.
     </div>
   </div>
 </div>
@@ -2121,7 +2121,7 @@ body {
 <div id="s8" class="page">
   <div class="section-label">
     <h1>Mobile — Form Screens</h1>
-    <p>9 compulsory forms, 30 min shared timer. 8 submitted on time (28 min). 1 opened after deadline — banner turns red. Response view tags only <em>that</em> form overdue. Timesheet overall flagged <code>prestart_overdue = true</code>.</p>
+    <p>9 compulsory forms, 30 min shared timer. 8 submitted on time (28 min). 1 opened after time's up — banner turns red. Response view tags only <em>that</em> form overdue. Timesheet overall flagged <code>prestart_overdue = true</code>.</p>
   </div>
 
   <div style="display:flex;gap:40px;justify-content:center;flex-wrap:wrap;padding:8px 0 24px;">
@@ -2197,7 +2197,7 @@ body {
     <!-- Phone 1b: Submit Form — timer EXPIRED (form 9, opened late) -->
     <div>
       <div style="text-align:center;font-size:12px;font-weight:600;color:#6b7280;margin-bottom:4px;">Submit Form — overdue</div>
-      <div style="text-align:center;font-size:10px;color:#9ca3af;margin-bottom:8px;">Form 9 · opened after deadline</div>
+      <div style="text-align:center;font-size:10px;color:#9ca3af;margin-bottom:8px;">Form 9 · opened after time's up</div>
       <div class="phone-frame" style="width:300px;height:580px;border-radius:28px;overflow:hidden;display:flex;flex-direction:column;background:#efefef;">
         <div style="background:#fff;padding:8px 16px 0;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #e5e7eb;">
           <div style="font-size:10px;color:#374151;">9:41</div>
@@ -2365,7 +2365,7 @@ body {
       <div class="flow-arrow new">→</div>
       <div class="flow-step highlight"><div class="step-icon">✅</div><div class="step-label">Submits within window</div><div class="step-sub">Response shows ✓ On time</div></div>
       <div class="flow-arrow" style="color:#ef4444;">or</div>
-      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⏰</div><div class="step-label">Submits after deadline</div><div class="step-sub">Response shows ⚠ Overdue + minutes late</div></div>
+      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⏰</div><div class="step-label">Submits late</div><div class="step-sub">Response shows ⚠ Overdue + minutes late</div></div>
       <div class="flow-arrow">→</div>
       <div class="flow-step"><div class="step-icon">👁</div><div class="step-label">Approver sees it too</div><div class="step-sub">Web detail + supervisor mobile flag</div></div>
     </div>
@@ -2376,7 +2376,7 @@ body {
 <div class="page" id="s9">
   <div class="section-label">
     <h1>Push Notifications</h1>
-    <p>Two in-app push notifications — worker gets a lock-screen push 5 min before their form's deadline; supervisor gets an in-app notification when a form is overdue. No emails.</p>
+    <p>Two in-app push notifications — worker gets a lock-screen push 5 min before their form's window closes; supervisor gets an in-app notification when a form is overdue. No emails.</p>
   </div>
 
   <div style="display:flex;gap:48px;flex-wrap:wrap;justify-content:center;align-items:flex-start;padding:0 24px 32px;">
@@ -2421,7 +2421,7 @@ body {
           </div>
         </div>
       </div>
-      <div style="font-size:11px;color:#9ca3af;text-align:center;max-width:280px;">Triggered: Celery ETA task fires 5 min before <code>FormSetting.prestart_timer_minutes</code> deadline for that specific form</div>
+      <div style="font-size:11px;color:#9ca3af;text-align:center;max-width:280px;">Triggered: Celery ETA task fires 5 min before <code>FormSetting.prestart_timer_minutes</code> window closes for that specific form</div>
     </div>
 
     <!-- NOTIFICATION 2: Supervisor in-app notification -->
@@ -2460,7 +2460,7 @@ body {
                   <div style="font-size:10px;color:#9ca3af;">now</div>
                 </div>
                 <div style="font-size:12.5px;font-weight:600;color:#1e2d4d;margin-bottom:2px;">James Mitchell — Daily Pre-Start Checklist</div>
-                <div style="font-size:11px;color:#6b7280;line-height:1.4;">Submitted 12 min after deadline · MDB Canal Barrage</div>
+                <div style="font-size:11px;color:#6b7280;line-height:1.4;">Submitted 12 min late · MDB Canal Barrage</div>
                 <!-- Action button -->
                 <div style="margin-top:10px;">
                   <div style="display:inline-block;background:#1e2d4d;color:#fff;font-size:11px;font-weight:700;padding:6px 14px;border-radius:6px;">View Timesheet</div>
@@ -2497,9 +2497,9 @@ body {
     <div class="flow-row">
       <div class="flow-step"><div class="step-icon">🔔</div><div class="step-label">Clock-in</div><div class="step-sub">Per-form ETA Celery task scheduled at <code>clock_in + timer_minutes - 5min</code></div></div>
       <div class="flow-arrow">→</div>
-      <div class="flow-step highlight"><div class="step-icon">📱</div><div class="step-label">Push → worker</div><div class="step-sub">5 min before deadline · lock screen push</div></div>
+      <div class="flow-step highlight"><div class="step-icon">📱</div><div class="step-label">Push → worker</div><div class="step-sub">5 min before time's up · lock screen push</div></div>
       <div class="flow-arrow">→</div>
-      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⚠️</div><div class="step-label">Form overdue</div><div class="step-sub">Submit after deadline → <code>prestart_overdue=True</code></div></div>
+      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⚠️</div><div class="step-label">Form overdue</div><div class="step-sub">Submit late → <code>prestart_overdue=True</code></div></div>
       <div class="flow-arrow">→</div>
       <div class="flow-step highlight"><div class="step-icon">🔔</div><div class="step-label">In-app → supervisor</div><div class="step-sub">Role-based, configured per form</div></div>
     </div>
