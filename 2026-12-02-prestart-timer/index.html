@@ -1131,7 +1131,7 @@ body {
         <li>One migration adds 4 fields to <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">FormSetting</code>: <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_timer_enabled</code>, <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_timer_minutes</code> (choices: 30/45/60/90/120), <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_notify_supervisor</code>, <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_notify_role</code></li>
         <li><strong>No <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">TimeSheetSettings</code> changes needed.</strong> Each form manages its own timer independently.</li>
         <li>Clock-in endpoint: for each timer-enabled form → skips the gate → returns per-form <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">prestart_due_at</code> in the response</li>
-        <li>Celery ETA task per form: fires 5 min before that form's window closes → push notification to worker</li>
+        <li>Celery ETA task per timesheet: fires when the prestart window closes → push notification to supervisor if any forms are overdue</li>
         <li>On form submit: if late → <code style="background:rgba(16,185,129,0.15);padding:1px 6px;border-radius:4px;">FormSubmission.prestart_overdue=True</code> + in-app push to configured role</li>
       </ul>
     </div>
@@ -2480,57 +2480,14 @@ body {
 <div class="page" id="s9">
   <div class="section-label">
     <h1>Push Notifications</h1>
-    <p>Two in-app push notifications — worker gets a lock-screen push 5 min before their form's window closes (one push per form); supervisor gets a single in-app notification per timesheet when the last overdue form's window closes, grouping all overdue forms together. No emails.</p>
+    <p>Supervisor receives one in-app push notification per timesheet when the prestart window closes and forms are still overdue — grouping all overdue forms into a single alert. No worker push. No emails.</p>
   </div>
 
   <div style="display:flex;gap:48px;flex-wrap:wrap;justify-content:center;align-items:flex-start;padding:0 24px 32px;">
 
-    <!-- NOTIFICATION 1: Worker push notification (phone lock screen) -->
+    <!-- Supervisor in-app notification -->
     <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
-      <div style="font-size:11px;font-weight:700;color:#6b7280;letter-spacing:1.5px;text-transform:uppercase;">Notification 1 — Worker Push (lock screen)</div>
-
-      <!-- Phone lock screen -->
-      <div class="phone" style="width:320px;min-height:580px;">
-        <div class="phone-notch"><div class="phone-cam"></div></div>
-        <!-- Lock screen background -->
-        <div style="flex:1;background:linear-gradient(160deg,#1a1a3e 0%,#1e2d4d 50%,#0f172a 100%);display:flex;flex-direction:column;padding:12px 14px;">
-          <!-- Status bar -->
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:28px;">
-            <div style="font-size:12px;font-weight:700;color:#fff;">8:25 AM</div>
-            <div style="font-size:10px;color:rgba(255,255,255,0.7);">▪▪▪ 📶 🔋</div>
-          </div>
-          <!-- Lock screen clock -->
-          <div style="text-align:center;margin-bottom:28px;">
-            <div style="font-size:52px;font-weight:200;color:#fff;line-height:1;font-family:system-ui;">8:25</div>
-            <div style="font-size:13px;color:rgba(255,255,255,0.65);margin-top:4px;">Tuesday, 2 December 2026</div>
-          </div>
-          <!-- Push notification banner -->
-          <div style="background:rgba(255,255,255,0.14);backdrop-filter:blur(12px);border-radius:14px;padding:12px 14px;border:1px solid rgba(255,255,255,0.18);">
-            <div style="display:flex;align-items:flex-start;gap:10px;">
-              <!-- App icon -->
-              <div style="width:36px;height:36px;border-radius:9px;background:linear-gradient(135deg,#f59e0b,#d97706);display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">⏱</div>
-              <div style="flex:1;min-width:0;">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;">
-                  <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,0.8);">VARICON</div>
-                  <div style="font-size:10.5px;color:rgba(255,255,255,0.5);">now</div>
-                </div>
-                <div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:2px;">Daily Pre-Start</div>
-                <div style="font-size:11.5px;color:rgba(255,255,255,0.75);line-height:1.4;">Complete now — tap to open</div>
-              </div>
-            </div>
-          </div>
-          <!-- Swipe hint -->
-          <div style="text-align:center;margin-top:auto;padding-top:20px;">
-            <div style="font-size:11px;color:rgba(255,255,255,0.4);">swipe up to unlock</div>
-          </div>
-        </div>
-      </div>
-      <div style="font-size:11px;color:#9ca3af;text-align:center;max-width:280px;">Triggered: Celery ETA task fires 5 min before <code>FormSetting.prestart_timer_minutes</code> window closes for that specific form</div>
-    </div>
-
-    <!-- NOTIFICATION 2: Supervisor in-app notification -->
-    <div style="display:flex;flex-direction:column;align-items:center;gap:12px;">
-      <div style="font-size:11px;font-weight:700;color:#6b7280;letter-spacing:1.5px;text-transform:uppercase;">Notification 2 — Supervisor In-App</div>
+      <div style="font-size:11px;font-weight:700;color:#6b7280;letter-spacing:1.5px;text-transform:uppercase;">Supervisor In-App Notification</div>
 
       <!-- Supervisor phone with in-app notification panel -->
       <div class="phone" style="width:320px;min-height:580px;">
@@ -2589,7 +2546,7 @@ body {
           <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;"><div style="font-size:18px;">📂</div><div style="font-size:9px;color:#aaa;">File</div></div>
         </div>
       </div>
-      <div style="font-size:11px;color:#9ca3af;text-align:center;max-width:280px;">One notification per timesheet (not per form) — groups all overdue forms. Fires once when the last timer-enabled form's window closes. Supervisor: "X forms overdue · [Project]". If only 1 form overdue, names the form. Worker: 1 push per form, 5 min before that form's window closes.</div>
+      <div style="font-size:11px;color:#9ca3af;text-align:center;max-width:280px;">One notification per timesheet (not per form) — groups all overdue forms. Fires once when the prestart window closes. Copy: "X prestart forms not submitted · [Project]". If only 1 form overdue, names the form instead.</div>
     </div>
 
   </div>
@@ -2598,13 +2555,11 @@ body {
   <div class="flow-wrap" style="max-width:960px;margin:0 auto;">
     <div class="flow-title">When do push notifications fire?</div>
     <div class="flow-row">
-      <div class="flow-step"><div class="step-icon">🔔</div><div class="step-label">Clock-in</div><div class="step-sub">Per-form ETA Celery task scheduled at <code>clock_in + timer_minutes - 5min</code></div></div>
+      <div class="flow-step"><div class="step-icon">🔔</div><div class="step-label">Clock-in</div><div class="step-sub">Prestart timer starts per form — <code>prestart_timer_minutes</code> from clock-in time</div></div>
       <div class="flow-arrow">→</div>
-      <div class="flow-step highlight"><div class="step-icon">📱</div><div class="step-label">Push → worker</div><div class="step-sub">5 min before time's up · lock screen push</div></div>
+      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⚠️</div><div class="step-label">Window closes</div><div class="step-sub">Any unsubmitted compulsory forms marked <code>prestart_overdue=true</code> on the timesheet</div></div>
       <div class="flow-arrow">→</div>
-      <div class="flow-step" style="border-color:#fca5a5;background:#fff1f2;"><div class="step-icon">⚠️</div><div class="step-label">Last form window closes</div><div class="step-sub">All overdue submissions grouped for the timesheet</div></div>
-      <div class="flow-arrow">→</div>
-      <div class="flow-step highlight"><div class="step-icon">🔔</div><div class="step-label">1 push → supervisor</div><div class="step-sub">Per timesheet, not per form · "X forms overdue · [Project]"</div></div>
+      <div class="flow-step highlight"><div class="step-icon">🔔</div><div class="step-label">1 push → supervisor</div><div class="step-sub">Per timesheet, not per form · "X prestart forms not submitted · [Project]"</div></div>
     </div>
   </div>
 </div>
